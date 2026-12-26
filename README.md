@@ -91,6 +91,133 @@ IM7-9: Creating DNS Records for Ubuntu Server
 
 IM10: Creating a CNAME Alias record for Ubuntu Server
 
+### Part 4: DNS Cache and secure updates
+
+My last DNS-related work this week focused on DNS caches and secure updates. 
+
+1. **DNS CACHING:** Similar to an ARP cache, DNS has its own kind of cache where it stores recent DNS lookups and queries. I wanted to practice creating one and see how they work. I created a temporary test A record with the Ubuntu server IP address. I set the TTL to two minutes in the cache properties (IM11). I then went to my Windows Client A and flushed its DNS cache. After that, I queried the test records domain name, and it returned its IP address (IM12).
+2. **INSPECTING DNS DYNAMIC REGISTRATION:** Lastly, I wanted to check if DNS was correctly registered on my Windows Clients. I went to they advance IPv4 settings; then under DNS, I checked the option that it was registered only with the internal adapter, and it was (IM13).
+
+<img width="399" height="449" alt="Screenshot 2026-12-22 072352" src="https://github.com/user-attachments/assets/915eb599-c204-4ac7-af2f-bb9156c460a9" />
+
+IM11: Creating a Temporary A Record to test DNS Cache
+
+<img width="784" height="359" alt="Screenshot 2026-12-22 072832" src="https://github.com/user-attachments/assets/c5fd07a6-2ebb-4537-81c7-14d71887dec5" />
+
+IM12: Confirming on the Client Machine that Cache is working as Intended
+
+<img width="751" height="675" alt="Screenshot 2026-12-22 074155" src="https://github.com/user-attachments/assets/03590288-54c8-43a7-80ff-c856a09226f1" />
+
+IM13: Confirming that DNS is registered on the Windows Client with the correct Adapter
+
+### Part 5: Installing and Staging Windows DHCP on Windows Server
+
+This was the main work for this week's lab/project. The three main parts of configuring DHCP for this week were installing the service, configuring a DHCP relay between my CLIENTS and SERVERS networks, and then finally migrating the Windows Clients to Windows Server DHCP. 
+
+1. **INSTALLING WINDOWS DHCP:** This was the first step for configuring DHCP. It was a similar process to installing the DNS service: under Manage in Server Manager, then Add roles and Features. I went through the installation wizard and waited for the installation to finish (IM14). After that finished, I verified the installation in PowerShell as well (IM15).
+2. **CREATING DHCP SCOPE FOR CLIENTS.** Next, I need to create a DHCP scope of IP addresses that would be available to the Windows clients. Up until now, the Windows Clients were getting their IP addresses from the DHCP service in OPNsense. I planned on giving them the same scope of IP addresses they had in OPNsense to simplify management. They still have the same default gateway and everything else; the only change is their DHCP server (and of course DNS server, as they are domain-joined from a couple of weeks ago). To create the scope, I right-clicked DC01 in the DHCP console and selected IPv4, then New Scope. I configured the name, IP address length, and subnet mask (IM16&17). I also left the scope as inactive for now until the DHCP relay was fully configured.
+3. **CREATING A DHCP RESERVATION FOR CLIENT A:** I also created a reservation for one of my Windows clients. How this works is that when the Windows client renew's is DHCP lease, it will always have this IP address reserved for it. I went under my scope, then to the reservation folder, right-clicked it, then clicked create a reservation. I named it, gave it the IP address and also its MAC address, as it would need to know the specific device that I'm making the reservation for, and set it to DHCP, not BOOTP (IM18). Again, this reservation would not technically be active until I configured everything else. 
+
+<img width="787" height="557" alt="Screenshot 2026-12-22 094252" src="https://github.com/user-attachments/assets/dea306e3-65f4-4cc9-8003-d062f757fe30" />
+
+IM14: Installing DHCP Service on Windows Server
+
+<img width="909" height="247" alt="Screenshot 2026-12-22 095211" src="https://github.com/user-attachments/assets/a9eef514-0ef8-4c01-8e96-9446ab7188f8" />
+
+IM15: Confirming DHCP was Correctly Installed in PowerShell
+
+<img width="517" height="420" alt="Screenshot 2026-12-22 100202" src="https://github.com/user-attachments/assets/c852a4c3-f77a-4b70-83cc-a97555db7e4e" />
+<img width="239" height="162" alt="Screenshot 2026-12-22 100712" src="https://github.com/user-attachments/assets/ed0703bc-76b8-446f-8c12-d9b2886b0ac6" />
+
+IM16&17: Creating DHCP Scope for CLIENTS Network
+
+<img width="340" height="337" alt="Screenshot 2026-12-22 101746" src="https://github.com/user-attachments/assets/901ffd5b-aebf-4436-a8ff-d78e7aba2a1b" />
+
+IM18: Creating DHCP Reservation for Client-A 
+
+### Part 6: Configuring DHCP Relay
+
+This was the most important part of the Project. Because the client's network and server network are obviously separated and segmented, and my firewall is very restricted when it comes to inter-subnet communication, the Windows clients wouldn't be able to send out a broadcast to request an IP address from DHCP on the Windows server because they're on different subnets. Because of this, I needed to configure a DHCP relay on my OPNsense firewall, which would take the broadcast from the Windows client and relay it to the Windows server on the server's network and then send that IP address back to the client. 
+
+1. **CONFIGURING DHCP RELAY ON OPNSENSE:** To configure the DHCP relay, I went to my OPNsense firewall and then went to services, then DHCP relay, then configuration (IM19). The two things I need to configure were first the destination, so where this relay was going to, which is going to be my Windows server IP. And the actual relay itself. For the destination, I configured it with the Windows server IP address (IM20). Then, for the actual relay, I configured the interface to be the client's because that's where we need it from (IM21), and the destination, using the destination that we just configured for the Windows server. Also, in the general DHCP settings, I took off the client's interface from the different interfaces using DHCP so that it wouldn't interfere with Windows Server DHCP (IM22).
+2. **CREATING DHCP FIREWALL RULES TO ALLOW COMMUNICATION BETWEEN CLIENTS AND SERVERS:** As I said earlier, since my firewall is pretty restrictive when it comes to inter-subnet communication, I need to create a couple of firewall rules that allow the client's network to communicate with the server's network only using DHCP. Specifically, I created two firewall rules, one that allowed the DHCP broadcasts or discoveries from the client's network to the server's network (IM23). The second rule I created was a general DHCP rule that allowed all DHCP communication between the client's network and specifically my Windows server, not the whole server's network (IM24). These rules would later be tested to confirm DHCP communication.
+
+<img width="800" height="350" alt="Screenshot 2026-12-23 133807" src="https://github.com/user-attachments/assets/a6032ebe-7ea3-4a01-aa01-2555045ca4c2" />
+
+IM19: DHCrelay Configuration Page
+
+<img width="668" height="191" alt="Screenshot 2026-12-23 135720" src="https://github.com/user-attachments/assets/385bbeda-7454-4cc6-8afd-971242a80701" />
+<img width="670" height="259" alt="Screenshot 2026-12-23 140123" src="https://github.com/user-attachments/assets/516ef511-88b6-460a-966b-3c2dc90dc551" />
+
+IM20&21: Configuring DHCP Relay
+
+<img width="657" height="353" alt="Screenshot 2026-12-23 135828" src="https://github.com/user-attachments/assets/8a4b6038-6ce7-4268-a02f-67068b5fdcee" />
+
+IM22: Disabling DHCP on CLIENTS Interface in OPNsense
+
+<img width="515" height="615" alt="Screenshot 2026-12-23 142342" src="https://github.com/user-attachments/assets/21b78de1-3cd5-4247-bb55-0b63aac9023e" />
+<img width="515" height="550" alt="Screenshot 2026-12-23 152422" src="https://github.com/user-attachments/assets/69736ea7-52e5-4a73-8d77-7c63885315f3" />
+
+IM23&24: Configuring DHCP Firewall rules
+
+### Part 7: Activating DHCP Scope and Migrating Clients
+
+Now that everything's DHCP was configured from the firewall side, all I need to do now is activate the DHCP scope to do this, I went back into the DHCP console, right-clicked my scope, and then selected activate. I waited a little bit for that to confirm, and I went into PowerShell to confirm that the scope was active, and it was (IM25). After that, on both client A and B, I released their current DHCP configuration, then renewed it. After that, I tested connectivity by resolving their DNS names to Windows Server as well as testing basic inter- and intra-IP connectivity. Everything worked as intended, and both my Windows clients were connected to DHCP from Windows Server. Created a reservation for client B after testing dynamic DHCP configuration. 
+
+<img width="944" height="183" alt="Screenshot 2026-12-23 154551" src="https://github.com/user-attachments/assets/95144392-1c01-499e-8322-3c70651e700a" />
+
+IM25: Confirming DHCP Scope was Activated
+
+### part 8: Extra Practice/Work
+
+The main part of the project was done, but I want to do a little bit of extra practice relating to DHCP. The two main things were inspecting DHCP within Wireshark and checking Event Viewer on the Windows clients
+
+1. **INSPECTING DHCP IN WIRESHARK.** I opened Wireshark on client A and selected the internal adapter that was being used by client A. I wanted to inspect the DHCP DORA process that is used to retrieve IP addresses from a DHCP server. So I released the IP address on client A and then renewed it. Then I put in the specific filter within Wireshark to only show DHCP events. And five main ones came up. The first one was the release. The next four were the whole DORA process: discover, offer, request, and acknowledge (IM26). I then inspected the specific DHCP options under one of the DHCP packets. In there, you could see the subnet mask, the DNS server that was being used, and the DHCP server that was being used, among other things (IM27). They all lined up exactly with my current network configuration.
+2. **INSPECTING DHCP EVENTS IN EVENT VIEWER.** Also has some particularly interesting events and logs when it comes to DHCP. I inspected the DHCP events on both the client and the server (IM29&29). To go there, I went under application logs, then Microsoft, then Windows-specific logs, and then to DHCP server. Inside the events, you could see different things, like when the scope was configured, if a client failed to obtain an IP address, and many other events which are very helpful for troubleshooting and during any incidents.
+
+<img width="1689" height="903" alt="Screenshot 2026-12-23 155027" src="https://github.com/user-attachments/assets/c2f34382-f62d-44d1-83e8-aa2a8242ba7a" />
+<img width="470" height="355" alt="Screenshot 2026-12-23 155323" src="https://github.com/user-attachments/assets/c1ea49ee-026b-4126-a3c4-58168663f9a9" />
+
+IM26&27: Inspecting DHCP Packets in Wireshark
+
+<img width="1700" height="700" alt="Screenshot 2026-12-24 131342" src="https://github.com/user-attachments/assets/d81628b8-01dd-4267-ba38-5a0ac84ac85e" />
+<img width="1700" height="700" alt="Screenshot 2026-12-24 131653" src="https://github.com/user-attachments/assets/e627a409-0ac0-4b84-89ae-b42e66dc8156" />
+
+IM28&29: Inspecting DHCP Events in Event Viewer on both Server and Client
+
+## Conclusion: 
+
+This lab successfully demonstrated the core concepts of Active Directory-integrated DNS, centralized Windows DHCP, cross-subnet DHCP relay, firewall policy enforcement, and enterprise network troubleshooting. Throughout the project, I configured and validated DNS zones, resource records, dynamic updates, and DNS forwarding within my segmented VirtualBox homelab. I also deployed Windows DHCP, configured scopes and reservations, and successfully migrated both Windows 11 domain-joined clients from OPNsense DHCP to centralized Windows DHCP using DHCP relay. Additionally, I analyzed DHCP DORA exchanges and relay traffic using Wireshark and OPNsense packet captures, validated firewall policies, and investigated DNS resolution failures and APIPA addressing issues.
+
+Overall, this project strengthened my understanding of centralized network services, Active Directory dependencies, cross-subnet communication, and enterprise infrastructure administration. I also gained practical experience troubleshooting DNS and DHCP failures, validating network connectivity, and maintaining network diagrams, IPAM documentation, and firewall policy matrices. The technical skills and hands-on experience gained from this lab provide a strong foundation for future work in enterprise network administration, Windows Server management, infrastructure security, and cybersecurity.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
